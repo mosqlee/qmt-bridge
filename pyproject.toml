@@ -63,6 +63,11 @@ qmt-scheduler = "qmt_bridge.server.cli:scheduler_main"
 Homepage = "https://github.com/atompilot/qmt-bridge"
 Repository = "https://github.com/atompilot/qmt-bridge"
 
+[tool.pytest.ini_options]
+# 让 pytest 直接从源码运行测试，无需 pip install -e .
+pythonpath = ["src"]
+testpaths = ["tests"]
+
 [tool.hatch.version]
 path = "src/qmt_bridge/_version.py"
 
