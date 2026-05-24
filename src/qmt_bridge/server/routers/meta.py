@@ -10,9 +10,14 @@
 - xtdata.get_quote_server_status()    — 获取行情服务器状态
 """
 
-from fastapi import APIRouter, Query
+import asyncio
+from functools import partial
+
+from fastapi import APIRouter, Depends, Query
 from xtquant import xtdata
 
+from ..config import Settings, get_settings
+from ..health import full_health_report
 from ..helpers import _numpy_to_python
 
 router = APIRouter(prefix="/api/meta", tags=["meta"])
@@ -136,15 +141,33 @@ def get_connection_status():
 
 
 @router.get("/health")
-def health_check():
+async def health_check(settings: Settings = Depends(get_settings)):
     """健康检查端点。
 
-    用于负载均衡器或监控系统探测服务是否正常运行。
+    校验 MiniQMT 主进程、xtdata 基础连接与数据新鲜度，
+    返回结构化诊断信息供监控系统消费。
 
     Returns:
-        status: "ok" 表示服务正常。
+        status: "ok" 表示全部健康；"degraded" 表示存在问题。
+        miniqmt_process: "running" / "dead"
+        xtdata_basic: "ok" / "failed"
+        xtdata_latest_data: "ok" / "stale"
+        issues: 不健康项的列表（健康时为空）
+        xtdata_error: xtdata 调用异常或超时信息（可选）
+
+    向后兼容：旧版仅返回 ``{"status": "ok"}``，新版保留同名字段
+    （healthy 时仍为 "ok"），原有探活脚本无需修改。
     """
-    return {"status": "ok"}
+    loop = asyncio.get_running_loop()
+    report = await loop.run_in_executor(
+        None,
+        partial(
+            full_health_report,
+            process_name=settings.mini_qmt_process_name,
+            timeout=settings.xtdata_probe_timeout,
+        ),
+    )
+    return report.to_legacy_dict()
 
 
 @router.get("/quote_server_status")

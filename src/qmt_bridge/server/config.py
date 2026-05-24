@@ -98,6 +98,11 @@ class Settings:
     scheduler_financial_enabled: bool = True      # 是否启用财务数据增量下载
     scheduler_financial_sectors: str = "沪深A股"  # 财务数据只对 A 股有意义
 
+    # ---- 健康检查与 MiniQMT 自愈配置 ----
+    mini_qmt_exe: str = ""                       # MiniQMT 主程序完整路径，重启端点必填
+    mini_qmt_process_name: str = "XtMiniQmt.exe"  # MiniQMT 进程映像名
+    xtdata_probe_timeout: int = 8                 # /health 与 recovery 中 xtdata 探测超时秒
+
     @classmethod
     def from_env(cls, env_path: Path | None = None) -> "Settings":
         """从环境变量创建 Settings 实例。
@@ -167,6 +172,14 @@ class Settings:
             in ("1", "true", "yes"),
             scheduler_financial_sectors=os.environ.get(
                 "QMT_BRIDGE_SCHEDULER_FINANCIAL_SECTORS", "沪深A股"
+            ),
+            # 健康检查与 MiniQMT 自愈
+            mini_qmt_exe=os.environ.get("QMT_BRIDGE_MINI_QMT_EXE", ""),
+            mini_qmt_process_name=os.environ.get(
+                "QMT_BRIDGE_MINI_QMT_PROCESS", "XtMiniQmt.exe"
+            ),
+            xtdata_probe_timeout=int(
+                os.environ.get("QMT_BRIDGE_XTDATA_PROBE_TIMEOUT", "8")
             ),
         )
 
