@@ -9,6 +9,7 @@
 from fastapi import APIRouter, Query
 from xtquant import xtdata
 
+from .._xtcompat import safe_call
 from ..helpers import _numpy_to_python
 
 router = APIRouter(prefix="/api/futures", tags=["futures"])
@@ -17,25 +18,15 @@ router = APIRouter(prefix="/api/futures", tags=["futures"])
 @router.get("/main_contract")
 def get_main_contract(
     code_market: str = Query(..., description="品种市场代码，如 IF.CFE"),
-    start_time: str = Query("", description="开始时间"),
-    end_time: str = Query("", description="结束时间"),
+    start_time: str = Query("", description="开始时间（部分 xtquant 版本不支持，已忽略）"),
+    end_time: str = Query("", description="结束时间（同上）"),
 ):
     """获取期货品种的主力合约。
 
-    主力合约通常是持仓量或成交量最大的合约，会随时间换月切换。
-
-    Args:
-        code_market: 品种市场代码（如 IF.CFE 表示中金所的沪深300股指期货）。
-        start_time: 开始时间。
-        end_time: 结束时间。
-
-    Returns:
-        code_market: 品种市场代码。
-        data: 主力合约代码及对应日期。
-
-    底层调用: xtdata.get_main_contract(code_market, start_time=..., end_time=...)
+    本机 xtquant.get_main_contract(code_market) 只接 1 个参数，
+    start_time / end_time 仅供向后兼容，不会传入底层。
     """
-    raw = xtdata.get_main_contract(code_market, start_time=start_time, end_time=end_time)
+    raw = xtdata.get_main_contract(code_market)
     return {"code_market": code_market, "data": _numpy_to_python(raw)}
 
 
@@ -45,20 +36,11 @@ def get_sec_main_contract(
     start_time: str = Query("", description="开始时间"),
     end_time: str = Query("", description="结束时间"),
 ):
-    """获取期货品种的次主力合约。
+    """获取次主力合约。
 
-    次主力合约通常是持仓量或成交量第二大的合约。
-
-    Args:
-        code_market: 品种市场代码。
-        start_time: 开始时间。
-        end_time: 结束时间。
-
-    Returns:
-        code_market: 品种市场代码。
-        data: 次主力合约代码及对应日期。
-
-    底层调用: xtdata.get_sec_main_contract(code_market, start_time=..., end_time=...)
+    多数 xtquant 版本不暴露此接口，缺失时返回 available=false。
     """
-    raw = xtdata.get_sec_main_contract(code_market, start_time=start_time, end_time=end_time)
-    return {"code_market": code_market, "data": _numpy_to_python(raw)}
+    if not hasattr(xtdata, "get_sec_main_contract"):
+        return {"code_market": code_market, "available": False, "data": None}
+    raw = safe_call(xtdata, "get_sec_main_contract", code_market, default=None)
+    return {"code_market": code_market, "available": True, "data": _numpy_to_python(raw)}

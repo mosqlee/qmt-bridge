@@ -16,6 +16,7 @@ from functools import partial
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from xtquant import xtdata
 
+from .._xtcompat import HARDCODED_MARKETS, HARDCODED_PERIODS, safe_call
 from ..config import Settings, get_settings
 from ..health import full_health_report, restart_miniqmt
 from ..helpers import _numpy_to_python
@@ -28,12 +29,11 @@ router = APIRouter(prefix="/api/meta", tags=["meta"])
 def get_markets():
     """获取所有支持的市场列表。
 
-    Returns:
-        markets: 市场信息列表（如 SH、SZ、CFE 等）。
-
-    底层调用: xtdata.get_markets()
+    xtquant 不暴露 get_markets 接口，使用 hardcoded 常量返回。
     """
-    raw = xtdata.get_markets()
+    raw = safe_call(xtdata, "get_markets", default=None)
+    if raw is None:
+        return {"markets": list(HARDCODED_MARKETS)}
     return {"markets": _numpy_to_python(raw)}
 
 
@@ -41,12 +41,11 @@ def get_markets():
 def get_period_list():
     """获取所有支持的 K 线周期列表。
 
-    Returns:
-        periods: 周期列表（如 tick、1m、5m、15m、30m、60m、1d 等）。
-
-    底层调用: xtdata.get_period_list()
+    xtquant 不暴露 get_period_list 接口，使用 hardcoded 常量返回。
     """
-    raw = xtdata.get_period_list()
+    raw = safe_call(xtdata, "get_period_list", default=None)
+    if raw is None:
+        return {"periods": list(HARDCODED_PERIODS)}
     return {"periods": _numpy_to_python(raw)}
 
 
@@ -79,17 +78,18 @@ def get_last_trade_date(
 ):
     """获取指定市场的最近交易日。
 
-    Args:
-        market: 市场代码。
-
-    Returns:
-        market: 市场代码。
-        last_trade_date: 最近交易日。
-
-    底层调用: xtdata.get_market_last_trade_date(market)
+    xtquant 不暴露 get_market_last_trade_date，
+    通过 get_trading_dates(market, count=1) 派生。
     """
-    date = xtdata.get_market_last_trade_date(market)
-    return {"market": market, "last_trade_date": date}
+    direct = safe_call(xtdata, "get_market_last_trade_date", market, default=None)
+    if direct is not None:
+        return {"market": market, "last_trade_date": direct}
+    dates = safe_call(xtdata, "get_trading_dates", market, count=1, default=[]) or []
+    dates_py = _numpy_to_python(dates)
+    return {
+        "market": market,
+        "last_trade_date": dates_py[-1] if dates_py else None,
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -210,14 +210,23 @@ async def restart_miniqmt_endpoint(
 def get_quote_server_status():
     """获取行情服务器的详细连接状态。
 
-    Returns:
-        data: 行情服务器状态详细信息。
-        error: 查询异常时的错误信息（可选）。
-
-    底层调用: xtdata.get_quote_server_status()
+    xtquant 不一定暴露 get_quote_server_status，缺失时降级用
+    ``client.get_server_tag()`` 与 ``client.is_connected()`` 派生。
     """
+    if hasattr(xtdata, "get_quote_server_status"):
+        try:
+            status = xtdata.get_quote_server_status()
+            return {"available": True, "data": _numpy_to_python(status)}
+        except Exception as e:
+            return {"available": True, "error": str(e)}
     try:
-        status = xtdata.get_quote_server_status()
-        return {"data": _numpy_to_python(status)}
+        client = xtdata.get_client()
+        return {
+            "available": False,
+            "data": {
+                "connected": client.is_connected() if hasattr(client, "is_connected") else None,
+                "server_tag": client.get_server_tag() if hasattr(client, "get_server_tag") else None,
+            },
+        }
     except Exception as e:
-        return {"error": str(e)}
+        return {"available": False, "error": str(e)}

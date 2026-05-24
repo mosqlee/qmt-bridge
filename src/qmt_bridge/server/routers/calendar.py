@@ -11,6 +11,7 @@
 from fastapi import APIRouter, Query
 from xtquant import xtdata
 
+from .._xtcompat import DEFAULT_TRADING_PERIOD, safe_call
 from ..helpers import _numpy_to_python
 
 router = APIRouter(prefix="/api/calendar", tags=["calendar"])
@@ -87,19 +88,15 @@ def get_trading_period(
 ):
     """获取指定合约的交易时段信息。
 
-    返回该合约每个交易时段的起止时间（如上午 9:30-11:30，下午 13:00-15:00）。
-
-    Args:
-        stock: 合约代码。
-
-    Returns:
-        stock: 合约代码。
-        periods: 交易时段列表。
-
-    底层调用: xtdata.get_trading_period(stock)
+    优先依次尝试：xtdata.get_trading_period → get_trading_time → get_trade_times，
+    全部缺失时降级为 A 股标准时段常量。
     """
-    raw = xtdata.get_trading_period(stock)
-    return {"stock": stock, "periods": _numpy_to_python(raw)}
+    for name in ("get_trading_period", "get_trading_time", "get_trade_times"):
+        if hasattr(xtdata, name):
+            raw = safe_call(xtdata, name, stock, default=None)
+            if raw is not None:
+                return {"stock": stock, "periods": _numpy_to_python(raw)}
+    return {"stock": stock, "periods": list(DEFAULT_TRADING_PERIOD)}
 
 
 # ---------------------------------------------------------------------------

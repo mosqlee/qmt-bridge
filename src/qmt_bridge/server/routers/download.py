@@ -22,6 +22,7 @@
 from fastapi import APIRouter
 from xtquant import xtdata
 
+from .._xtcompat import safe_call
 from ..downloader import download_history_data2_safe
 from ..helpers import _numpy_to_python
 from ..models import (
@@ -141,22 +142,11 @@ def download_index_weight():
 
 @router.post("/etf_info")
 def download_etf_info():
-    """下载 ETF 申赎信息。
-
-    下载 ETF 基金的申购赎回清单数据到服务端本地。
-    下载后可通过 ``/api/etf/info`` 端点查询。此接口为同步阻塞操作。
-
-    Note:
-        **自动预下载**: 此端点由 scheduler 模块在服务启动时自动执行，
-        之后每 24 小时定时刷新，客户端通常无需手动调用。
-
-    Returns:
-        status: 操作状态。
-
-    底层调用: xtdata.download_etf_info()
-    """
-    xtdata.download_etf_info()
-    return {"status": "ok"}
+    """下载 ETF 申赎信息（xtquant 不一定暴露此接口，缺失时 available=false）。"""
+    if not hasattr(xtdata, "download_etf_info"):
+        return {"status": "ok", "available": False}
+    safe_call(xtdata, "download_etf_info", default=None)
+    return {"status": "ok", "available": True}
 
 
 @router.post("/cb_data")
@@ -225,40 +215,20 @@ def download_financial_data2(req: FinancialDownload2Request):
 
 @router.post("/metatable_data")
 def download_metatable_data():
-    """下载合约元数据表（期货合约品种信息）。
-
-    下载期货等品种的合约元数据信息表到服务端本地。此接口为同步阻塞操作。
-
-    **重要**: 在查询期货合约列表或获取主力合约前必须先调用此端点，
-    否则无法识别期货品种。
-
-    Returns:
-        status: 操作状态。
-
-    底层调用: xtdata.download_metatable_data()
-    """
-    xtdata.download_metatable_data()
-    return {"status": "ok"}
+    """下载合约元数据表（xtquant 不一定暴露，缺失时 available=false）。"""
+    if not hasattr(xtdata, "download_metatable_data"):
+        return {"status": "ok", "available": False}
+    safe_call(xtdata, "download_metatable_data", default=None)
+    return {"status": "ok", "available": True}
 
 
 @router.post("/holiday_data")
 def download_holiday_data():
-    """下载节假日日历数据。
-
-    下载交易所公布的节假日日历数据到服务端本地。
-    此接口为同步阻塞操作。
-
-    Note:
-        **自动预下载**: 此端点由 scheduler 模块在服务启动时自动执行，
-        之后每 24 小时定时刷新，客户端通常无需手动调用。
-
-    Returns:
-        status: 操作状态。
-
-    底层调用: xtdata.download_holiday_data()
-    """
-    xtdata.download_holiday_data()
-    return {"status": "ok"}
+    """下载节假日日历数据（xtquant 不一定暴露，缺失时 available=false）。"""
+    if not hasattr(xtdata, "download_holiday_data"):
+        return {"status": "ok", "available": False}
+    safe_call(xtdata, "download_holiday_data", default=None)
+    return {"status": "ok", "available": True}
 
 
 # ---------------------------------------------------------------------------
@@ -268,54 +238,31 @@ def download_holiday_data():
 
 @router.post("/his_st_data")
 def download_his_st_data(req: HisSTDataDownloadRequest):
-    """下载历史 ST 数据。
-
-    下载指定股票在时间范围内的历史 ST（特别处理）标记数据到服务端本地。
-    此接口为异步操作，下载任务在服务端后台执行。
-
-    Args:
-        req.stock_list: 股票代码列表，如 ``["000001.SZ", "600519.SH"]``。
-        req.period: K 线周期，如 ``"1d"``/``"1m"``/``"5m"``。
-        req.start_time: 开始时间，格式 ``"20230101"``。
-        req.end_time: 结束时间，格式同上。
-
-    Returns:
-        stocks: 请求的股票代码列表。
-        result: 下载结果详情。
-
-    底层调用: xtdata.download_his_st_data(stock_list, period=..., ...)
-    """
-    result = xtdata.download_his_st_data(
-        req.stock_list,
-        period=req.period,
-        start_time=req.start_time,
-        end_time=req.end_time,
+    """下载历史 ST 数据（xtquant 不一定暴露，缺失时 available=false）。"""
+    if not hasattr(xtdata, "download_his_st_data"):
+        return {"status": "ok", "stocks": req.stock_list, "result": {}, "available": False}
+    result = safe_call(
+        xtdata, "download_his_st_data", req.stock_list,
+        period=req.period, start_time=req.start_time, end_time=req.end_time,
+        default=None,
     )
     return {
         "status": "ok",
         "stocks": req.stock_list,
         "result": _numpy_to_python(result) if result else {},
+        "available": True,
     }
 
 
 @router.post("/tabular_data")
 def download_tabular_data(req: TabularDataDownloadRequest):
-    """下载表格数据。
-
-    下载指定表名的表格数据到服务端本地。此接口为同步阻塞操作。
-
-    Args:
-        req.table_list: 需要下载的表名列表。
-
-    Returns:
-        tables: 请求的表名列表。
-        result: 下载结果详情。
-
-    底层调用: xtdata.download_tabular_data(table_list)
-    """
-    result = xtdata.download_tabular_data(req.table_list)
+    """下载表格数据（xtquant 不一定暴露，缺失时 available=false）。"""
+    if not hasattr(xtdata, "download_tabular_data"):
+        return {"status": "ok", "tables": req.table_list, "result": {}, "available": False}
+    result = safe_call(xtdata, "download_tabular_data", req.table_list, default=None)
     return {
         "status": "ok",
         "tables": req.table_list,
         "result": _numpy_to_python(result) if result else {},
+        "available": True,
     }

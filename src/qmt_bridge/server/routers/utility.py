@@ -43,22 +43,19 @@ def get_batch_stock_name(
 ):
     """批量获取多只股票的中文名称。
 
-    Args:
-        stocks: 逗号分隔的股票代码列表。
-
-    Returns:
-        data: {股票代码: 中文名称} 的映射字典。
-
-    底层调用: xtdata.get_instrument_detail_list(stock_list, iscomplete=False)
+    xtquant 不暴露 get_instrument_detail_list，循环 get_instrument_detail 实现。
     """
     stock_list = [s.strip() for s in stocks.split(",")]
-    raw = xtdata.get_instrument_detail_list(stock_list, iscomplete=False)
-    result = {}
-    data = _numpy_to_python(raw)
-    if isinstance(data, dict):
-        for code, info in data.items():
-            # 逐个提取中文名称
-            result[code] = info.get("InstrumentName", "") if isinstance(info, dict) else ""
+    result: dict[str, str] = {}
+    for code in stock_list:
+        try:
+            detail = xtdata.get_instrument_detail(code)
+        except Exception:
+            detail = None
+        if isinstance(detail, dict):
+            result[code] = detail.get("InstrumentName", "")
+        else:
+            result[code] = ""
     return {"data": result}
 
 

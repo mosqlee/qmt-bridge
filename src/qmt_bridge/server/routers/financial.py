@@ -8,6 +8,7 @@
 from fastapi import APIRouter, Query
 from xtquant import xtdata
 
+from .._xtcompat import safe_call
 from ..helpers import _financial_data_to_records, _numpy_to_python
 
 router = APIRouter(prefix="/api/financial", tags=["financial"])
@@ -59,14 +60,24 @@ def get_financial_data_ori(
     end_time: str = Query("", description="结束时间"),
     report_type: str = Query("report_time", description="报告类型"),
 ):
-    """获取原始格式财务数据 → xtdata.get_financial_data_ori()"""
+    """获取原始格式财务数据。
+
+    xtquant 不一定暴露 get_financial_data_ori，缺失时降级用 get_financial_data
+    并返回 ``{"available": false}`` 标记。
+    """
     stock_list = [s.strip() for s in stocks.split(",")]
     table_list = [t.strip() for t in tables.split(",") if t.strip()] if tables else []
-    raw = xtdata.get_financial_data_ori(
-        stock_list,
-        table_list=table_list,
-        start_time=start_time,
-        end_time=end_time,
-        report_type=report_type,
+    if hasattr(xtdata, "get_financial_data_ori"):
+        raw = safe_call(
+            xtdata, "get_financial_data_ori",
+            stock_list, table_list=table_list,
+            start_time=start_time, end_time=end_time, report_type=report_type,
+            default=None,
+        )
+        return {"available": True, "data": _numpy_to_python(raw)}
+    # 降级
+    raw = xtdata.get_financial_data(
+        stock_list, table_list=table_list,
+        start_time=start_time, end_time=end_time, report_type=report_type,
     )
-    return {"data": _numpy_to_python(raw)}
+    return {"available": False, "data": _numpy_to_python(raw)}

@@ -9,6 +9,7 @@
 from fastapi import APIRouter, Query
 from xtquant import xtdata
 
+from .._xtcompat import HARDCODED_FINANCIAL_TABLES, safe_call
 from ..helpers import _numpy_to_python
 
 router = APIRouter(prefix="/api/tabular", tags=["tabular"])
@@ -47,17 +48,13 @@ def get_tabular_data(
 def list_tables():
     """列出所有可用的数据表名称。
 
-    Returns:
-        tables: 可用数据表名称列表。
-
-    底层调用: xtdata.get_financial_table_list()
+    xtquant 不暴露 get_financial_table_list 时，返回 hardcoded 常用表名列表。
     """
-    try:
-        tables = xtdata.get_financial_table_list()
-        return {"tables": _numpy_to_python(tables)}
-    except Exception:
-        # 接口不可用时返回空列表
-        return {"tables": []}
+    if hasattr(xtdata, "get_financial_table_list"):
+        tables = safe_call(xtdata, "get_financial_table_list", default=None)
+        if tables is not None:
+            return {"tables": _numpy_to_python(tables)}
+    return {"tables": list(HARDCODED_FINANCIAL_TABLES)}
 
 
 @router.get("/formula")
@@ -67,7 +64,16 @@ def get_tabular_formula(
     start_time: str = Query("", description="开始时间"),
     end_time: str = Query("", description="结束时间"),
 ):
-    """按表名查询公式表格数据 → xtdata.get_tabular_formula()"""
+    """按表名查询公式表格数据。
+
+    xtquant 不一定暴露 get_tabular_formula，缺失时返回 available=false。
+    """
     stock_list = [s.strip() for s in stocks.split(",") if s.strip()] if stocks else []
-    raw = xtdata.get_tabular_formula(stock_list, table_name=table_name, start_time=start_time, end_time=end_time)
-    return {"table": table_name, "data": _numpy_to_python(raw)}
+    if not hasattr(xtdata, "get_tabular_formula"):
+        return {"table": table_name, "available": False, "data": None}
+    raw = safe_call(
+        xtdata, "get_tabular_formula", stock_list,
+        table_name=table_name, start_time=start_time, end_time=end_time,
+        default=None,
+    )
+    return {"table": table_name, "available": True, "data": _numpy_to_python(raw)}

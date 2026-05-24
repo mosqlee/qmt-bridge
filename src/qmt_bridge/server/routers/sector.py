@@ -16,6 +16,7 @@
 from fastapi import APIRouter, Query
 from xtquant import xtdata
 
+from .._xtcompat import safe_call
 from ..helpers import _numpy_to_python
 from ..models import (
     AddSectorStocksRequest,
@@ -44,22 +45,17 @@ def get_sector_list():
 @router.get("/stocks")
 def get_sector_stocks(
     sector: str = Query(..., description="板块名称，如 沪深A股 / 上证A股 / 深证A股 / 沪深ETF / 上证50 / 沪深300"),
-    real_timetag: int = Query(-1, description="历史日期时间戳（毫秒），-1 表示最新"),
+    real_timetag: int = Query(-1, description="历史日期时间戳（毫秒），-1 表示最新；旧版 xtquant 忽略此参数"),
 ):
     """获取指定板块的成分股列表。
 
-    Args:
-        sector: 板块名称，如 "沪深A股"、"上证50"。
-        real_timetag: 历史日期的毫秒时间戳，-1 表示获取最新成分股。
-
-    Returns:
-        sector: 板块名称。
-        count: 成分股数量。
-        stocks: 成分股代码列表。
-
-    底层调用: xtdata.get_stock_list_in_sector(sector, real_timetag=...)
+    real_timetag 在当前 xtquant 版本未必支持，故先尝试带参调用，
+    遇 TypeError 自动降级为不带 real_timetag 的调用。
     """
-    stock_list = xtdata.get_stock_list_in_sector(sector, real_timetag=real_timetag)
+    try:
+        stock_list = xtdata.get_stock_list_in_sector(sector, real_timetag=real_timetag)
+    except TypeError:
+        stock_list = xtdata.get_stock_list_in_sector(sector)
     return {"sector": sector, "count": len(stock_list), "stocks": stock_list}
 
 
@@ -69,20 +65,21 @@ def get_sector_info(
 ):
     """获取板块详细信息。
 
-    Args:
-        sector: 板块名称，为空时返回所有板块的信息。
-
-    Returns:
-        data: 板块详细信息字典。
-
-    底层调用: xtdata.get_sector_info(sector_name=...)
+    xtquant 不暴露 get_sector_info 接口，自行用 sector_list + 成分股拼装。
     """
+    raw = safe_call(xtdata, "get_sector_info", sector_name=sector, default=None)
+    if raw is not None:
+        return {"data": _numpy_to_python(raw)}
+
+    # 降级：返回板块名 + 成分股数量
+    if not sector:
+        sectors = xtdata.get_sector_list() or []
+        return {"data": {"sectors": list(sectors)}}
     try:
-        raw = xtdata.get_sector_info(sector_name=sector)
-    except FileNotFoundError:
-        # 板块不存在时返回空字典
-        return {"data": {}}
-    return {"data": _numpy_to_python(raw)}
+        stocks = xtdata.get_stock_list_in_sector(sector) or []
+    except Exception:
+        stocks = []
+    return {"data": {"sector": sector, "count": len(stocks)}}
 
 
 # ---------------------------------------------------------------------------
