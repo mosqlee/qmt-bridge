@@ -52,6 +52,10 @@ scheduler *ARGS:
 scheduler-debug:
     qmt-scheduler --log-level debug
 
+# 自动登录 MiniQMT（密码从 QMT_BRIDGE_QMT_PASSWORD 环境变量读取）
+auto-login *ARGS:
+    python scripts/auto_login.py {{ARGS}}
+
 # 停止 API 服务（查找并终止占用 18888 端口的进程）
 serve-stop:
     @echo "正在查找 qmt-server 进程..."
