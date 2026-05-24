@@ -102,6 +102,15 @@ class Settings:
     mini_qmt_exe: str = ""                       # MiniQMT 主程序完整路径，重启端点必填
     mini_qmt_process_name: str = "XtMiniQmt.exe"  # MiniQMT 进程映像名
     xtdata_probe_timeout: int = 8                 # /health 与 recovery 中 xtdata 探测超时秒
+    # 自动登录脚本相关
+    qmt_login_script: str = ""                    # auto_login.py 路径，空则用包内默认 scripts/auto_login.py
+    qmt_login_python: str = ""                    # 运行登录脚本的 Python 解释器，空则用 sys.executable
+    qmt_password: str = ""                        # 登录密码，通过环境变量传给登录脚本
+    qmt_login_window_title: str = "XtMiniQmt"     # 登录窗口标题子串
+    qmt_login_button_y_ratio: float = 0.82        # 登录按钮纵向比例
+    qmt_login_retry: int = 2                      # 登录失败重试次数
+    qmt_login_timeout: int = 90                   # 登录脚本总超时秒
+    qmt_startup_wait: int = 5                     # MiniQMT 启动后等待窗口出现的秒数
 
     @classmethod
     def from_env(cls, env_path: Path | None = None) -> "Settings":
@@ -181,6 +190,18 @@ class Settings:
             xtdata_probe_timeout=int(
                 os.environ.get("QMT_BRIDGE_XTDATA_PROBE_TIMEOUT", "8")
             ),
+            qmt_login_script=os.environ.get("QMT_BRIDGE_LOGIN_SCRIPT", ""),
+            qmt_login_python=os.environ.get("QMT_BRIDGE_LOGIN_PYTHON", ""),
+            qmt_password=os.environ.get("QMT_BRIDGE_QMT_PASSWORD", ""),
+            qmt_login_window_title=os.environ.get(
+                "QMT_BRIDGE_LOGIN_WINDOW_TITLE", "XtMiniQmt"
+            ),
+            qmt_login_button_y_ratio=float(
+                os.environ.get("QMT_BRIDGE_LOGIN_BUTTON_Y_RATIO", "0.82")
+            ),
+            qmt_login_retry=int(os.environ.get("QMT_BRIDGE_LOGIN_RETRY", "2")),
+            qmt_login_timeout=int(os.environ.get("QMT_BRIDGE_LOGIN_TIMEOUT", "90")),
+            qmt_startup_wait=int(os.environ.get("QMT_BRIDGE_STARTUP_WAIT", "5")),
         )
 
 

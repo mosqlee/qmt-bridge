@@ -9,10 +9,13 @@
 """
 
 from .probe import ProbeResult, full_health_report, is_process_running, probe_xtdata
+from .recovery import RecoveryReport, restart_miniqmt
 
 __all__ = [
     "ProbeResult",
+    "RecoveryReport",
     "full_health_report",
     "is_process_running",
     "probe_xtdata",
+    "restart_miniqmt",
 ]

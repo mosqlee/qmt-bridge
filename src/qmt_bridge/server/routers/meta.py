@@ -13,12 +13,13 @@
 import asyncio
 from functools import partial
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from xtquant import xtdata
 
 from ..config import Settings, get_settings
-from ..health import full_health_report
+from ..health import full_health_report, restart_miniqmt
 from ..helpers import _numpy_to_python
+from ..security import require_api_key
 
 router = APIRouter(prefix="/api/meta", tags=["meta"])
 
@@ -168,6 +169,41 @@ async def health_check(settings: Settings = Depends(get_settings)):
         ),
     )
     return report.to_legacy_dict()
+
+
+@router.post("/restart-miniqmt")
+async def restart_miniqmt_endpoint(
+    settings: Settings = Depends(get_settings),
+    _api_key: str = Depends(require_api_key),
+):
+    """重启 MiniQMT 客户端并执行自动登录恢复 xtdata 连接。
+
+    用于 xtquant C 扩展状态损坏（如 BSON 断言崩溃）后的自愈：
+    1. taskkill 现有 XtMiniQmt.exe
+    2. 启动 MiniQMT 主程序
+    3. 调用 scripts/auto_login.py 自动登录
+    4. 探测 xtdata 验证恢复
+
+    需要服务端配置 ``QMT_BRIDGE_API_KEY`` 与 ``QMT_BRIDGE_MINI_QMT_EXE``。
+    密码可选：配置 ``QMT_BRIDGE_QMT_PASSWORD`` 后会自动登录，否则只启动。
+
+    Returns:
+        success: 重启与恢复是否成功
+        steps: 每一步的执行结果（即使失败也返回，便于排错）
+        xtdata_basic / xtdata_latest_data: 重启后的探测结果
+        error: 失败原因（成功时为 null）
+
+    Raises:
+        HTTPException 400: ``mini_qmt_exe`` 未配置
+        HTTPException 401/503: API Key 校验失败
+    """
+    if not settings.mini_qmt_exe:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="QMT_BRIDGE_MINI_QMT_EXE 未配置，无法执行重启",
+        )
+    report = await restart_miniqmt(settings)
+    return report.to_dict()
 
 
 @router.get("/quote_server_status")
