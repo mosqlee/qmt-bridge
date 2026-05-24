@@ -12,6 +12,7 @@
 from fastapi import APIRouter, Query
 from xtquant import xtdata
 
+from .._xtcompat import safe_call
 from ..helpers import _numpy_to_python
 
 router = APIRouter(prefix="/api/instrument", tags=["instrument"])
@@ -24,17 +25,13 @@ def get_instrument_detail_list(
 ):
     """批量获取合约详情信息。
 
-    Args:
-        stocks: 逗号分隔的股票代码列表。
-        iscomplete: 是否返回完整信息（True 返回全部字段，False 返回精简字段）。
-
-    Returns:
-        data: 合约详情字典，键为股票代码。
-
-    底层调用: xtdata.get_instrument_detail_list(stock_list, iscomplete=...)
+    xtquant 不暴露 get_instrument_detail_list，
+    通过循环 get_instrument_detail 实现。
     """
     stock_list = [s.strip() for s in stocks.split(",")]
-    raw = xtdata.get_instrument_detail_list(stock_list, iscomplete=iscomplete)
+    raw = safe_call(xtdata, "get_instrument_detail_list", stock_list, iscomplete=iscomplete, default=None)
+    if raw is None:
+        raw = {s: xtdata.get_instrument_detail(s, iscomplete) for s in stock_list}
     return {"data": _numpy_to_python(raw)}
 
 
@@ -62,19 +59,11 @@ def get_ipo_info(
     start_time: str = Query("", description="开始时间"),
     end_time: str = Query("", description="结束时间"),
 ):
-    """获取新股 IPO 信息。
-
-    Args:
-        start_time: 开始时间。
-        end_time: 结束时间。
-
-    Returns:
-        data: IPO 信息列表。
-
-    底层调用: xtdata.get_ipo_info(start_time=..., end_time=...)
-    """
-    raw = xtdata.get_ipo_info(start_time=start_time, end_time=end_time)
-    return {"data": _numpy_to_python(raw)}
+    """获取新股 IPO 信息（xtquant 版本不一定暴露此接口，缺失时返回 available=false）。"""
+    if not hasattr(xtdata, "get_ipo_info"):
+        return {"available": False, "data": []}
+    raw = safe_call(xtdata, "get_ipo_info", start_time=start_time, end_time=end_time, default=[])
+    return {"available": True, "data": _numpy_to_python(raw)}
 
 
 @router.get("/index_weight")
@@ -100,18 +89,8 @@ def get_index_weight(
 def get_his_st_data(
     stock: str = Query(..., description="股票代码"),
 ):
-    """获取股票的历史 ST 状态数据。
-
-    返回该股票在历史上被标记 ST/*ST 的时间段信息。
-
-    Args:
-        stock: 股票代码。
-
-    Returns:
-        stock: 股票代码。
-        data: 历史 ST 状态数据。
-
-    底层调用: xtdata.get_his_st_data(stock)
-    """
-    raw = xtdata.get_his_st_data(stock)
-    return {"stock": stock, "data": _numpy_to_python(raw)}
+    """获取股票的历史 ST 状态数据（xtquant 版本不一定暴露，缺失时 available=false）。"""
+    if not hasattr(xtdata, "get_his_st_data"):
+        return {"stock": stock, "available": False, "data": None}
+    raw = safe_call(xtdata, "get_his_st_data", stock, default=None)
+    return {"stock": stock, "available": True, "data": _numpy_to_python(raw)}

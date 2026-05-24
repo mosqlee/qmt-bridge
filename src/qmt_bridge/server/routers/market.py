@@ -16,6 +16,7 @@
 from fastapi import APIRouter, Query
 from xtquant import xtdata
 
+from .._xtcompat import safe_call
 from ..helpers import _dataframe_dict_to_records, _numpy_to_python
 
 router = APIRouter(prefix="/api/market", tags=["market"])
@@ -284,19 +285,23 @@ def get_full_kline(
 ):
     """获取单只股票的完整 K 线数据。
 
-    Args:
-        stock: 单个股票代码。
-        period: K 线周期。
-        start_time: 开始时间。
-        end_time: 结束时间。
-
-    Returns:
-        该股票的完整 K 线数据。
-
-    底层调用: xtdata.get_full_kline(stock, period=..., ...)
+    若 xtquant 暴露 ``get_full_kline`` 则直接调用，否则降级用
+    ``get_market_data_ex(stock_list=[stock])`` 等价实现。
     """
-    raw = xtdata.get_full_kline(stock, period=period, start_time=start_time, end_time=end_time)
-    return {"stock": stock, "data": _numpy_to_python(raw)}
+    raw = safe_call(
+        xtdata, "get_full_kline",
+        field_list=[], stock_list=[stock], period=period,
+        start_time=start_time, end_time=end_time,
+        default=None,
+    )
+    if raw is not None:
+        return {"stock": stock, "data": _dataframe_dict_to_records(raw)}
+    # 降级
+    fallback = xtdata.get_market_data_ex(
+        field_list=[], stock_list=[stock], period=period,
+        start_time=start_time, end_time=end_time,
+    )
+    return {"stock": stock, "data": _dataframe_dict_to_records(fallback).get(stock, [])}
 
 
 @router.get("/fullspeed_orderbook")
@@ -307,20 +312,16 @@ def get_fullspeed_orderbook(
 ):
     """获取极速委托簿数据。
 
-    提供逐笔级别的委托簿快照数据，适用于高频策略分析。
-
-    Args:
-        stock: 单个股票代码。
-        start_time: 开始时间。
-        end_time: 结束时间。
-
-    Returns:
-        该股票的极速委托簿数据。
-
-    底层调用: xtdata.get_fullspeed_orderbook(stock, start_time=..., end_time=...)
+    当前 xtquant 版本通常未暴露此接口，缺失时返回 ``{"available": false}``。
     """
-    raw = xtdata.get_fullspeed_orderbook(stock, start_time=start_time, end_time=end_time)
-    return {"stock": stock, "data": _numpy_to_python(raw)}
+    raw = safe_call(
+        xtdata, "get_fullspeed_orderbook", stock,
+        start_time=start_time, end_time=end_time,
+        default=None,
+    )
+    if raw is None:
+        return {"stock": stock, "available": False, "data": None}
+    return {"stock": stock, "available": True, "data": _numpy_to_python(raw)}
 
 
 @router.get("/transactioncount")
@@ -331,15 +332,13 @@ def get_transactioncount(
 ):
     """获取逐笔成交计数数据。
 
-    Args:
-        stock: 单个股票代码。
-        start_time: 开始时间。
-        end_time: 结束时间。
-
-    Returns:
-        该股票的逐笔成交计数数据。
-
-    底层调用: xtdata.get_transactioncount(stock, start_time=..., end_time=...)
+    当前 xtquant 版本通常未暴露此接口，缺失时返回 ``{"available": false}``。
     """
-    raw = xtdata.get_transactioncount(stock, start_time=start_time, end_time=end_time)
-    return {"stock": stock, "data": _numpy_to_python(raw)}
+    raw = safe_call(
+        xtdata, "get_transactioncount", stock,
+        start_time=start_time, end_time=end_time,
+        default=None,
+    )
+    if raw is None:
+        return {"stock": stock, "available": False, "data": None}
+    return {"stock": stock, "available": True, "data": _numpy_to_python(raw)}

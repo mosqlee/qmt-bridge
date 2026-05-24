@@ -24,6 +24,17 @@ import mock_xtdata as _mock_xtdata  # noqa: E402
 def _install_xtquant_mock() -> None:
     """把 mock_xtdata 注入到 xtquant 命名空间。"""
     fake_xtbson = types.ModuleType("xtbson")
+
+    class _BSON:
+        @staticmethod
+        def encode(obj):
+            return b""
+
+        @staticmethod
+        def decode(data):
+            return {}
+
+    fake_xtbson.BSON = _BSON
     fake_xtbson.encode = lambda *a, **kw: b""
     fake_xtbson.decode = lambda *a, **kw: {}
 

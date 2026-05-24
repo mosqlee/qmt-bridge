@@ -42,8 +42,20 @@ def _numpy_to_python(obj):
         if obj != obj or obj == float("inf") or obj == float("-inf"):
             return None
         return obj
+    if isinstance(obj, pd.DataFrame):
+        # DataFrame: reset_index 后转 records；空 DataFrame 返回空列表
+        if obj.empty:
+            return []
+        return [_numpy_to_python(r) for r in obj.reset_index().to_dict(orient="records")]
+    if isinstance(obj, pd.Series):
+        return [_numpy_to_python(v) for v in obj.tolist()]
     if isinstance(obj, np.ndarray):
-        # numpy 数组先转为 Python list，再递归处理每个元素
+        # 结构化数组（含 dtype.names）转为 dict 列表，普通数组转 list
+        if obj.dtype.names:
+            return [
+                {name: _numpy_to_python(row[name]) for name in obj.dtype.names}
+                for row in obj
+            ]
         return _numpy_to_python(obj.tolist())
     if isinstance(obj, (np.integer,)):
         # numpy 整数类型（int8/int16/int32/int64）转 Python int
