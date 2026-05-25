@@ -25,10 +25,8 @@ from xtquant import xtdata
 
 # 直接调用 client.supply_history_data2() 绕过 xtquant 的 download_history_data2 bug:
 # 当 result=True（数据已缓存）时，xtquant 的轮询循环永远挂起（回调不触发）。
-try:
-    from xtquant import xtbson as _BSON_
-except ImportError:
-    import bson as _BSON_
+# 注：早期 xtquant 版本 supply_history_data2 接受 bson 编码的 incrementally 参数，
+# 当前版本的 binding 已简化为 (list, period, start, end, callback)，不再需要 BSON 编码。
 
 logger = logging.getLogger("qmt_bridge")
 
@@ -199,10 +197,6 @@ def download_single_kline(
     """
     if timeout is None:
         timeout = STOCK_TIMEOUT.get(period, 10)
-    if incrementally is None:
-        incrementally = not bool(start_time)
-    param = {"incrementally": incrementally}
-    bson_param = _BSON_.BSON.encode(param)
 
     status = {"done": False, "error": ""}
 
@@ -217,8 +211,12 @@ def download_single_kline(
             status["done"] = True
         return status["done"]
 
+    # 当前 xtquant binding 的 supply_history_data2 签名为
+    # (stock_list, period, start_time, end_time, callback) — 5 个参数，
+    # 不再接受 bson_param。incrementally 参数已废弃。
+    # 详见 xtquant.xtdata.download_history_data2 的官方实现。
     result = client.supply_history_data2(
-        [code], period, start_time, end_time, bson_param, on_progress,
+        [code], period, start_time, end_time, on_progress,
     )
 
     if result:
