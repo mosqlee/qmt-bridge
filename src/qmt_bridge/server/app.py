@@ -12,6 +12,7 @@
 不再随 API 服务启动，避免 xtdata C 扩展并发调用崩溃。
 """
 
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 
@@ -93,7 +94,35 @@ async def _lifespan(app: FastAPI):
     else:
         app.state.notifier_manager = None
 
+    # 启动后台 watchdog（健康检查 + 飞书告警）
+    app.state.watchdog_task = None
+    app.state.watchdog_stop = None
+    if settings.watchdog_enabled:
+        try:
+            from .health import start_watchdog
+
+            started = start_watchdog(settings)
+            if started is not None:
+                app.state.watchdog_task, app.state.watchdog_stop = started
+                logger.info("Watchdog started")
+        except Exception:
+            logger.exception("Failed to start watchdog")
+
     yield  # --- 应用运行中，以下为关闭阶段 ---
+
+    # 停止 watchdog
+    stop_event = getattr(app.state, "watchdog_stop", None)
+    task = getattr(app.state, "watchdog_task", None)
+    if stop_event is not None:
+        stop_event.set()
+    if task is not None:
+        try:
+            await asyncio.wait_for(task, timeout=5)
+        except asyncio.TimeoutError:
+            task.cancel()
+            logger.warning("Watchdog stop timed out, cancelled")
+        except Exception:
+            logger.exception("Error stopping watchdog")
 
     # 停止通知模块，释放后台资源
     notifier = getattr(app.state, "notifier_manager", None)

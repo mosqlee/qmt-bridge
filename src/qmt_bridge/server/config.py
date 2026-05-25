@@ -112,6 +112,18 @@ class Settings:
     qmt_login_timeout: int = 90                   # 登录脚本总超时秒
     qmt_startup_wait: int = 5                     # MiniQMT 启动后等待窗口出现的秒数
 
+    # ---- 后台 watchdog（健康检查 + 飞书告警）----
+    watchdog_enabled: bool = False                # 是否启用后台 watchdog
+    watchdog_interval: int = 300                  # 探测间隔秒，默认 5 分钟
+    watchdog_fail_threshold: int = 2              # 连续 N 次 degraded 才告警，避免抖动
+    watchdog_dedup_window: int = 1800             # 同一问题最短重复告警间隔秒，默认 30 分钟
+    # lark-cli 告警发送（@larksuite/cli, command name: lark-cli）
+    lark_cli_bin: str = "lark-cli"                # lark-cli 可执行文件路径或命令名
+    lark_cli_as: str = "bot"                      # 身份: user | bot
+    lark_cli_user_id: str = ""                    # 接收方 open_id (ou_xxx)，留空则禁用告警
+    lark_cli_chat_id: str = ""                    # 备选：发到群（与 user_id 二选一）
+    lark_cli_timeout: int = 15                    # 单次发送子进程超时秒
+
     @classmethod
     def from_env(cls, env_path: Path | None = None) -> "Settings":
         """从环境变量创建 Settings 实例。
@@ -202,6 +214,25 @@ class Settings:
             qmt_login_retry=int(os.environ.get("QMT_BRIDGE_LOGIN_RETRY", "2")),
             qmt_login_timeout=int(os.environ.get("QMT_BRIDGE_LOGIN_TIMEOUT", "90")),
             qmt_startup_wait=int(os.environ.get("QMT_BRIDGE_STARTUP_WAIT", "5")),
+            # watchdog
+            watchdog_enabled=os.environ.get("QMT_BRIDGE_WATCHDOG_ENABLED", "").lower()
+            in ("1", "true", "yes"),
+            watchdog_interval=int(
+                os.environ.get("QMT_BRIDGE_WATCHDOG_INTERVAL", "300")
+            ),
+            watchdog_fail_threshold=int(
+                os.environ.get("QMT_BRIDGE_WATCHDOG_FAIL_THRESHOLD", "2")
+            ),
+            watchdog_dedup_window=int(
+                os.environ.get("QMT_BRIDGE_WATCHDOG_DEDUP_WINDOW", "1800")
+            ),
+            lark_cli_bin=os.environ.get("QMT_BRIDGE_LARK_CLI_BIN", "lark-cli"),
+            lark_cli_as=os.environ.get("QMT_BRIDGE_LARK_CLI_AS", "bot"),
+            lark_cli_user_id=os.environ.get("QMT_BRIDGE_LARK_CLI_USER_ID", ""),
+            lark_cli_chat_id=os.environ.get("QMT_BRIDGE_LARK_CLI_CHAT_ID", ""),
+            lark_cli_timeout=int(
+                os.environ.get("QMT_BRIDGE_LARK_CLI_TIMEOUT", "15")
+            ),
         )
 
 

@@ -8,8 +8,10 @@
 供 ``/api/meta/health`` 与 ``/api/meta/restart-miniqmt`` 端点使用。
 """
 
+from .alert import send_alert
 from .probe import ProbeResult, full_health_report, is_process_running, probe_xtdata
 from .recovery import RecoveryReport, restart_miniqmt
+from .watchdog import start_watchdog, watchdog_loop
 
 __all__ = [
     "ProbeResult",
@@ -18,4 +20,7 @@ __all__ = [
     "is_process_running",
     "probe_xtdata",
     "restart_miniqmt",
+    "send_alert",
+    "start_watchdog",
+    "watchdog_loop",
 ]
